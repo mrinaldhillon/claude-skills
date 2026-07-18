@@ -62,3 +62,21 @@ parallel via subagents, tiered per `orchestration`.
 
 6. **Ask only at documented decision points** (e.g. key/credential setup, first live
    capture, first real-money action). Otherwise proceed.
+
+## Context hygiene at gate boundaries
+
+A milestone build is long, and accreted session context is re-read as cache on
+**every** API call — the dominant cost of a `/goal`/`/milestone` run (a single build
+once grew to ~96M tokens over 455 calls, ~97% of them cache-read from context bloat).
+Keep per-call context small:
+
+- **Clear at each gate boundary** (or when the 65% `context-nudge.sh` nudge fires):
+  write `.context/RESUME.md` (single next action + branch + gate status), then
+  `/clear` before continuing. `SessionStart(compact)` re-injects `RESUME.md` + the
+  latest build-progress memory, so a cleared session resumes lean from files, not an
+  accreted transcript. (`context-nudge.sh` only *injects the guidance* — a hook cannot
+  run `/clear`; you do.)
+- **For a long or headless build, drive it via the bundled `milestone-runner.sh`** —
+  it runs the milestone as a sequence of fresh `claude -p` sessions and bounds each
+  iteration automatically (per-iteration budget cap, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`,
+  phase timeout, deterministic gate), so cost can't balloon into one growing session.
